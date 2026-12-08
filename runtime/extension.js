@@ -19,7 +19,7 @@ export default class Tilero {
         this._settings=this.getSettings(); this._tracker=Shell.WindowTracker.get_default();
         this._records=new Map(); this._groups=new Map(); this._paused=new Set();
         this._signals=[]; this._sources=new Set(); this._dirty=new Set(); this._keys=[]; this._animations=new Map();
-        this._alive=true; this._nativeEdge=null; this._grab=null; this._lastFocus=null; this._flushId=0; this._pulseId=0; this._hintRestackId=0;
+        this._alive=true; this._nativeEdge=null; this._grab=null; this._overviewDrag=null; this._lastFocus=null; this._flushId=0; this._pulseId=0; this._hintRestackId=0;
         try {
             this._hint=new St.Widget({style_class:'tilero-hint',reactive:false,can_focus:false,visible:false});
             global.window_group.add_child(this._hint);
@@ -35,10 +35,13 @@ export default class Tilero {
             this._connect(global.display,'grab-op-end',(_d,w)=>this._grabEnd(w));
             this._connect(global.display,'window-entered-monitor',(_d,_m,w)=>{this._monitorChanged(w);if(this._focusRoot()===w)this._queueHintRestack();});
             this._connect(global.display,'workareas-changed',()=>{this._workareasChanged();this._queueHintRestack();});
-            this._connect(global.workspace_manager,'active-workspace-changed',()=>{this._updatePanel();this._updateHint();});
+            this._connect(global.workspace_manager,'active-workspace-changed',()=>{this._updatePanel();this._updateHint();const ws=global.workspace_manager.get_active_workspace();this._later(120,()=>{if(global.workspace_manager.get_active_workspace()===ws)this._reconcileWorkspace(ws);});});
             this._connect(global.workspace_manager,'workspace-removed',()=>this._prune());
             this._connect(Main.overview,'showing',()=>this._hint.hide());
             this._connect(Main.overview,'hidden',()=>this._updateHint());
+            this._connect(Main.overview,'window-drag-begin',(_o,w)=>this._overviewDragBegin(w));
+            this._connect(Main.overview,'window-drag-cancelled',(_o,w)=>this._overviewDragEnd(w,true));
+            this._connect(Main.overview,'window-drag-end',(_o,w)=>this._overviewDragEnd(w,false));
             this._connect(Main.sessionMode,'updated',()=>this._updateHint());
             this._connect(this._settings,'changed',(_s,key)=>this._settingChanged(key));
             const actions=[()=>this._settings.set_boolean('auto-tiling',!this._enabled()),()=>this._toggleFloating(global.display.focus_window),()=>this._swapDirection(-1,0),()=>this._swapDirection(1,0),()=>this._swapDirection(0,-1),()=>this._swapDirection(0,1)];
@@ -95,6 +98,7 @@ export default class Tilero {
         this._tracker = null;
         this._primaryOnly = null;
         this._grab = null;
+        this._overviewDrag = null;
         this._lastFocus = null;
     }
     _connect(o,s,fn,record=null){const id=o.connect(s,(...args)=>{if(!this._alive)return;try{fn(...args);}catch(e){console.error('[Tilero]',e);}});(record?record.signals:this._signals).push([o,id]);return id;}
@@ -189,7 +193,7 @@ export default class Tilero {
         r.mode='floating';r.saved=null;this._trace('allocate-floating',r,{reason:'no-compatible-tile'});return false;
     }
     _detach(r,mode){if(mode!=='closed')this._trace('detach',r,{nextMode:mode});const g=r.g;if(g){const i=g.items.indexOf(r);if(i>=0)g.items.splice(i,1);r.g=null;r.target=null;this._mark(g);}this._cancel(r.verifyId);r.verifyId=0;this._cancel(r.monitorId);r.monitorId=0;r.mode=mode;}
-    _forget(r){this._detach(r,'closed');this._disconnectRecord(r);this._records.delete(r.w);if(this._grab?.r===r)this._releaseGrab(this._grab);if(this._lastFocus===r.w)this._lastFocus=null;this._updateHint();}
+    _forget(r){if(this._overviewDrag?.r===r){const drag=this._overviewDrag;this._overviewDrag=null;this._cancel(drag.id);for(const g of drag.deferred)this._mark(g);}this._detach(r,'closed');this._disconnectRecord(r);this._records.delete(r.w);if(this._grab?.r===r)this._releaseGrab(this._grab);if(this._lastFocus===r.w)this._lastFocus=null;this._updateHint();}
     _mark(g){if(!g)return;this._dirty.add(g);if(!this._flushId)this._flushId=this._later(0,()=>{this._flushId=0;const groups=[...this._dirty];this._dirty.clear();for(const group of groups){try{this._layout(group);}catch(e){console.error('[Tilero] layout',e);}}this._updateHint();});}
     _workareasChanged(){
         // Dynamic workspace creation/removal also emits workareas-changed. Do not
@@ -198,6 +202,7 @@ export default class Tilero {
             if(g.items.length&&g.m>=0&&g.m<global.display.get_n_monitors()&&(!g.lastArea||!sameRect(g.lastArea,this._area(g))))this._mark(g);
     }
     _layout(g){if(this._groups.get(g.ws)?.get(g.m)!==g||!this._active(g.ws)||g.m<0||g.m>=global.display.get_n_monitors()||!g.items.length)return;
+        if(this._overviewDrag?.r.g?.ws===g.ws){this._overviewDrag.deferred.add(g);return;}
         if(this._grab?.r.g?.ws===g.ws){this._grab.deferred.add(g);return;}
         g.lastArea=this._area(g);const expected=this._tiles(g);this._traceGroups('layout-plan',null,[g],{tiles:expected});let invalid=false;
         for(const [i,r] of [...g.items].entries()){
@@ -208,7 +213,7 @@ export default class Tilero {
         for(const [i,r] of g.items.entries()){if(r.w.is_fullscreen()||r.w.is_maximized())continue;this._apply(r,expected[i]);}this._pulse(g.items.length);
     }
     _apply(r,t,retry=false,monitorPrepared=false){const w=r.w;
-        if(!r.g||w.is_fullscreen()||w.is_maximized())return;
+        if(!r.g||this._overviewDrag?.r===r||w.is_fullscreen()||w.is_maximized())return;
         if(w.get_maximize_flags?.())w.unmaximize();
         const old=rect(w.get_frame_rect());r.target=t;
         if(sameRect(old,t)&&w.get_monitor()===r.g.m)return;
@@ -245,7 +250,7 @@ export default class Tilero {
     }
     _stopAnimation(a){try{a.remove_transition('translation-x');a.remove_transition('translation-y');a.translation_x=0;a.translation_y=0;}catch{}this._animations.delete(a);}
     _queueState(r){this._cancel(r.stateId);r.stateId=this._later(50,()=>{r.stateId=0;this._stateChanged(r);});}
-    _stateChanged(r){if(r.mode==='pending'||r.mode==='closed'||this._grab?.r===r)return;const w=r.w;
+    _stateChanged(r){if(r.mode==='pending'||r.mode==='closed'||this._grab?.r===r||this._overviewDrag?.r===r)return;const w=r.w;
         if(w.get_workspace()!== (r.g?.ws??r.workspace))this._workspaceChanged(r);
         if(!this._eligible(w)){if(r.g)this._detach(r,'excluded');else r.mode='excluded';this._updateHint();return;}
         if(w.minimized){if(r.g){r.saved={ws:r.g.ws,m:r.g.m,index:r.g.items.indexOf(r)};this._detach(r,'minimized');}this._updateHint();return;}
@@ -253,8 +258,52 @@ export default class Tilero {
         if(r.g){this._mark(r.g);}else if(r.mode==='minimized'||r.mode==='special'||r.mode==='excluded'||r.mode==='inactive'){const saved=r.saved;if(this._active(w.get_workspace()))this._allocate(r,saved?.ws===w.get_workspace()?saved.m:null,saved?.index??null);}
         this._updateHint();
     }
-    _workspaceChanged(r){
-        if(r.mode==='closed')return;
+    // GNOME Overview uses Shell window-drag signals, not Meta grab operations.
+    // Keep ownership unchanged until both the monitor and workspace have settled.
+    _overviewDragBegin(w){
+        if(this._overviewDrag)this._finishOverviewDrag(this._overviewDrag);
+        const r=this._records.get(w);if(!r?.g||!this._active(r.g.ws))return;
+        this._clearPlacement(r);
+        this._overviewDrag={r,origin:r.g,deferred:new Set(),id:0,cancelled:false};
+        this._trace('overview-drag-begin',r);
+    }
+    _overviewDragEnd(w,cancelled){
+        const drag=this._overviewDrag;if(!drag||drag.r.w!==w)return;
+        drag.cancelled||=cancelled;
+        this._cancel(drag.id);
+        // Shell changes workspace in a window-entered-monitor callback. Allow
+        // notifications to settle even when clone destruction ends the drag early.
+        drag.id=this._later(200,()=>this._finishOverviewDrag(drag));
+    }
+    _finishOverviewDrag(drag){
+        if(this._overviewDrag!==drag)return;
+        this._overviewDrag=null;this._cancel(drag.id);
+        const {r,origin}=drag,w=r.w;
+        for(const g of drag.deferred)this._mark(g);
+        if(!r.g||r.g!==origin||!this._active(origin.ws))return;
+        const ws=w.get_workspace(),m=w.get_monitor();
+        this._trace(drag.cancelled?'overview-drag-cancelled':'overview-drop',r,{destination:m,workspace:ws?.index?.()});
+        if(ws&&ws!==origin.ws)this._workspaceChanged(r,drag.cancelled?null:m);
+        else if(!drag.cancelled&&m!==origin.m&&this._order(origin.ws).includes(m))this._transfer(r,m,null);
+        else this._mark(origin);
+    }
+    // Hidden workspaces can reject native configure requests. On activation,
+    // retry only groups with mismatched geometry, not every workspace on a timer.
+    _reconcileWorkspace(ws){
+        if(!this._active(ws))return;
+        for(const g of this._groups.get(ws)?.values()??[]){
+            if(g.m<0||g.m>=global.display.get_n_monitors()||!g.items.length)continue;
+            const expected=this._tiles(g);
+            for(const [i,r] of g.items.entries()){
+                if(r.w.minimized||this._special(r.w)||this._overviewDrag?.r===r||this._grab?.r===r)continue;
+                if(r.w.get_monitor()!==g.m||!sameRect(rect(r.w.get_frame_rect()),expected[i])){
+                    this._trace('workspace-geometry-repair',r,{target:expected[i]});this._mark(g);break;
+                }
+            }
+        }
+    }
+    _workspaceChanged(r,monitorOverride=null){
+        if(r.mode==='closed'||this._overviewDrag?.r===r)return;
         const w=r.w,ws=w.get_workspace(),src=r.g,previous=src?.ws??r.workspace;
         // Native monitor changes may emit this signal without a workspace move.
         if(!ws||ws===previous)return;
@@ -263,7 +312,7 @@ export default class Tilero {
         if(r.mode==='pending')return;
         // A workspace transfer changes only this record. Retain the source monitor
         // for tiled windows, even if Mutter briefly reports a different monitor.
-        const mode=r.mode,monitor=src?.m??w.get_monitor();
+        const mode=r.mode,monitor=monitorOverride??src?.m??w.get_monitor();
         if(this._grab?.r===r)this._releaseGrab(this._grab);
         if(src)this._detach(r,'inactive');
         r.saved=null;
@@ -291,6 +340,7 @@ export default class Tilero {
         // explicit move shortcut may change a tiled window's monitor ownership.
         // Verify late notifications too: the compositor may physically move a sibling.
         this._trace('monitor-event',r);
+        if(this._overviewDrag?.r===r)return;
         this._cancel(r.monitorId);const owner=r.g;
         r.monitorId=this._later(1100,()=>{r.monitorId=0;
             if(r.g!==owner||!this._active(owner.ws)||w.get_workspace()!==owner.ws)return;
