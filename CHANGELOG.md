@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14-alpha — Overview transfers and workspace geometry
+
+- Track GNOME Shell Overview window-drag lifecycle and reconcile the final monitor and workspace after the drop.
+- Recheck mismatched tile geometry on workspace activation; no continuous resize loop.
+- Add transfer and activation regression tests. Live compositor validation is still required.
+
 ## 0.1.13-alpha — bounded Active Hint (unreleased)
 
 - Clamp the focus outline to the actual monitor's work area, including maximized and partially offscreen windows. Keep the normal outward offset on unaffected edges.
