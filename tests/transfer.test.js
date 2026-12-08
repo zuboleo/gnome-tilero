@@ -109,3 +109,36 @@ test('unmaximize failure is bounded and does not allocate a fake tile',()=>{
 test('user maximize of already tiled window preserves reservation',()=>{
     const f=fixture(),r=f.add(0);r.w.max=true;f.ext._stateChanged(r);f.flush();assert.equal(r.w.max,true);assert.equal(r.mode,'tiled');assert.equal(r.g.items[0],r);
 });
+
+test('overview drag across monitor and workspace preserves destination',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(0),c=f.add(1,f.otherWs);
+    f.ext._overviewDragBegin(a.w);
+    a.w.monitor=1;f.ext._monitorChanged(a.w);
+    a.w.workspace=f.otherWs;f.ext._workspaceChanged(a);
+    f.ext._overviewDragEnd(a.w,false);f.flush();
+    assert.equal(a.g,c.g);assert.equal(a.w.monitor,1);
+    assert.deepEqual(b.w.frame,layout.tiles(geometry[0],1)[0]);
+});
+test('overview drag end before monitor notification still uses destination',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(1);
+    f.ext._overviewDragBegin(a.w);f.ext._overviewDragEnd(a.w,false);
+    a.w.monitor=1;f.ext._monitorChanged(a.w);f.flush();
+    assert.equal(a.g,b.g);assert.equal(a.w.monitor,1);
+});
+test('cancelled overview drag does not change ownership',()=>{
+    const f=fixture(),a=f.add(0),src=a.g;
+    f.ext._overviewDragBegin(a.w);f.ext._overviewDragEnd(a.w,true);
+    f.ext._overviewDragEnd(a.w,false);f.flush();assert.equal(a.g,src);
+});
+test('overview drop on full monitor leaves window floating there',()=>{
+    const f=fixture(),a=f.add(0),dst=f.add(1).g;f.add(1);f.add(1);f.add(1);
+    f.ext._overviewDragBegin(a.w);a.w.monitor=1;f.ext._monitorChanged(a.w);
+    f.ext._overviewDragEnd(a.w,false);f.flush();
+    assert.equal(a.mode,'floating');assert.equal(a.w.monitor,1);assert.equal(dst.items.length,4);
+});
+test('activation repairs stale geometry only in activated workspace',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(1,f.otherWs);
+    a.w.frame.x+=30;b.w.frame.x+=30;const before={...b.w.frame};
+    f.ext._reconcileWorkspace(f.ws);f.flush();
+    assert.deepEqual(a.w.frame,layout.tiles(geometry[0],1)[0]);assert.deepEqual(b.w.frame,before);
+});
