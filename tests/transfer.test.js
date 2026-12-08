@@ -5,7 +5,7 @@ import * as layout from '../layout.js';
 
 // Exercise actual extension methods with a deterministic Mutter stand-in.
 // This is not a compositor integration test; geometry commits here are synchronous.
-const source=readFileSync(new URL('../runtime/0.1.9-alpha/extension.js',import.meta.url),'utf8')
+const source=readFileSync(new URL('../runtime/extension.js',import.meta.url),'utf8')
     .replace(/^import .*;\s*$/gm,'').replace('export default class Tilero','class Tilero');
 const Meta={GrabOp:{MOVING:1,MOVING_UNCONSTRAINED:1025,KEYBOARD_MOVING:257,RESIZING_E:8193}};
 const geometry=[{x:0,y:0,width:1920,height:1080},{x:1920,y:0,width:1920,height:1080}];
@@ -13,8 +13,9 @@ function fixture(){
     const mock={display:{get_monitor_geometry:m=>geometry[m],get_n_monitors:()=>2},get_pointer:()=>[...mock.pointer],pointer:[2200,400]};
     const Klass=new Function('Extension','Meta','global','GLib',...Object.keys(layout),`${source}\nreturn Tilero;`)(class {},Meta,mock,{get_monotonic_time:()=>10000000},...Object.values(layout));
     const ext=new Klass(), ws={get_work_area_for_monitor:m=>geometry[m]}, otherWs={get_work_area_for_monitor:m=>geometry[m]};
+    mock.workspace_manager={get_active_workspace:()=>ws};
     const pending=[],dirty=new Set();
-    Object.assign(ext,{_records:new Map(),_groups:new Map(),_grab:null,_active:()=>true,_eligible:()=>true,_order:()=>[0,1],_settings:{get_int:()=>8},_mark:g=>dirty.add(g),_cancel:()=>{},_later:(_ms,fn)=>{pending.push(fn);return pending.length;},_pulse:()=>{},_updateHint:()=>{},_apply:(r,t)=>{r.w.frame={...t};r.w.monitor=r.g.m;}});
+    Object.assign(ext,{_records:new Map(),_groups:new Map(),_dirty:dirty,_grab:null,_active:()=>true,_eligible:()=>true,_order:()=>[0,1],_settings:{get_int:()=>8},_mark:g=>dirty.add(g),_cancel:()=>{},_later:(_ms,fn)=>{pending.push(fn);return pending.length;},_pulse:()=>{},_updateHint:()=>{},_apply:(r,t)=>{r.w.frame={...t};r.w.monitor=r.g.m;}});
     function add(m,workspace=ws){const w={monitor:m,frame:{...geometry[m]},max:false,full:false,minimized:false,get_monitor(){return this.monitor;},get_frame_rect(){return this.frame;},workspace,get_workspace(){return this.workspace;},is_maximized(){return this.max;},is_fullscreen(){return this.full;},unmaximize(){this.max=false;},move_to_monitor(m){this.monitor=m;}};
         const g=ext._group(workspace,m),r={w,g,workspace,mode:'tiled'};g.items.push(r);ext._records.set(w,r);ext._layout(g);return r;}
     function flush(){while(pending.length)pending.shift()();while(dirty.size){const groups=[...dirty];dirty.clear();groups.forEach(g=>ext._layout(g));}}
@@ -108,4 +109,71 @@ test('unmaximize failure is bounded and does not allocate a fake tile',()=>{
 });
 test('user maximize of already tiled window preserves reservation',()=>{
     const f=fixture(),r=f.add(0);r.w.max=true;f.ext._stateChanged(r);f.flush();assert.equal(r.w.max,true);assert.equal(r.mode,'tiled');assert.equal(r.g.items[0],r);
+});
+
+test('overview drag across monitor and workspace preserves destination',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(0),c=f.add(1,f.otherWs);
+    f.ext._overviewDragBegin(a.w);
+    a.w.monitor=1;f.ext._monitorChanged(a.w);
+    a.w.workspace=f.otherWs;f.ext._workspaceChanged(a);
+    f.ext._overviewDragEnd(a.w,false);f.flush();
+    assert.equal(a.g,c.g);assert.equal(a.w.monitor,1);
+    assert.deepEqual(b.w.frame,layout.tiles(geometry[0],1)[0]);
+});
+test('overview drag end before monitor notification still uses destination',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(1);
+    f.ext._overviewDragBegin(a.w);f.ext._overviewDragEnd(a.w,false);
+    a.w.monitor=1;f.ext._monitorChanged(a.w);f.flush();
+    assert.equal(a.g,b.g);assert.equal(a.w.monitor,1);
+});
+test('cancelled overview drag does not change ownership',()=>{
+    const f=fixture(),a=f.add(0),src=a.g;
+    f.ext._overviewDragBegin(a.w);f.ext._overviewDragEnd(a.w,true);
+    f.ext._overviewDragEnd(a.w,false);f.flush();assert.equal(a.g,src);
+});
+test('overview drop on full monitor leaves window floating there',()=>{
+    const f=fixture(),a=f.add(0),dst=f.add(1).g;f.add(1);f.add(1);f.add(1);
+    f.ext._overviewDragBegin(a.w);a.w.monitor=1;f.ext._monitorChanged(a.w);
+    f.ext._overviewDragEnd(a.w,false);f.flush();
+    assert.equal(a.mode,'floating');assert.equal(a.w.monitor,1);assert.equal(dst.items.length,4);
+});
+test('activation repairs stale geometry only in activated workspace',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(1,f.otherWs);
+    a.w.frame.x+=30;b.w.frame.x+=30;const before={...b.w.frame};
+    f.ext._reconcileWorkspace(f.ws);f.flush();
+    assert.deepEqual(a.w.frame,layout.tiles(geometry[0],1)[0]);assert.deepEqual(b.w.frame,before);
+});
+
+test('client tab-bar resize restores the existing tile without changing ratios',()=>{
+    const f=fixture(),a=f.add(0),b=f.add(0);
+    a.target={...a.w.frame};const ratios={...a.g.ratios},before={...b.w.frame};
+    a.w.frame.height+=30;f.ext._queueGeometryCheck(a);f.ext._queueGeometryCheck(a);f.flush();
+    assert.deepEqual(a.w.frame,a.target);assert.deepEqual(a.g.ratios,ratios);assert.deepEqual(b.w.frame,before);
+});
+test('client move restores tile position',()=>{
+    const f=fixture(),a=f.add(0);a.target={...a.w.frame};a.w.frame.x+=20;
+    f.ext._queueGeometryCheck(a);f.flush();assert.deepEqual(a.w.frame,a.target);
+});
+test('geometry check ignores native grab and pending verification',()=>{
+    const f=fixture(),a=f.add(0);a.target={...a.w.frame};a.w.frame.height+=30;
+    f.ext._grabBegin(a.w,Meta.GrabOp.RESIZING_E);f.ext._queueGeometryCheck(a);f.flush();
+    assert.equal(a.w.frame.height,a.target.height+30);
+    f.ext._grab=null;a.verifyId=123;f.ext._queueGeometryCheck(a);f.flush();
+    assert.equal(a.w.frame.height,a.target.height+30);
+});
+test('geometry check ignores floating, hidden, and overview-dragged windows',()=>{
+    const f=fixture(),a=f.add(0),hidden=f.add(1,f.otherWs);
+    a.target={...a.w.frame};hidden.target={...hidden.w.frame};
+    a.w.frame.x+=30;hidden.w.frame.x+=30;
+    f.ext._queueGeometryCheck(hidden);f.ext._overviewDragBegin(a.w);a.target={...layout.tiles(geometry[0],1)[0]};
+    f.ext._queueGeometryCheck(a);f.flush();assert.equal(a.w.frame.x,a.target.x+30);
+    assert.equal(hidden.w.frame.x,hidden.target.x+30);
+    f.ext._overviewDrag=null;f.ext._detach(a,'floating');f.ext._queueGeometryCheck(a);f.flush();
+    assert.equal(a.mode,'floating');
+});
+test('geometry repair is bounded when a client repeatedly refuses its tile',()=>{
+    const f=fixture(),a=f.add(0);a.target={...a.w.frame};let attempts=0;
+    f.ext._apply=()=>{attempts++;};a.w.frame.height+=30;
+    for(let i=0;i<6;i++){f.ext._queueGeometryCheck(a);f.flush();}
+    assert.equal(attempts,3);
 });
