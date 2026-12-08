@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15-alpha — client-initiated geometry changes
+
+- Recheck tiled window frame changes after 150 ms; restore the existing tile when an application changes its own size or position (including terminal tab bars).
+- Ignore native grabs, Overview transfers, special/floating windows, inactive workspaces and pending placement verification. Limit additional repairs to three per window per ten seconds for unchanged tile geometry.
+- Add regression tests; live GNOME validation remains required.
+
 ## 0.1.14-alpha — Overview transfers and workspace geometry
 
 - Track GNOME Shell Overview window-drag lifecycle and reconcile the final monitor and workspace after the drop.
