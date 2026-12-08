@@ -6,8 +6,8 @@
     "50",
     "51"
   ],
-  "version": 14,
-  "version-name": "0.1.14-alpha",
+  "version": 15,
+  "version-name": "0.1.15-alpha",
   "settings-schema": "org.gnome.shell.extensions.tilero",
   "url": "https://github.com/zuboleo/gnome-tilero"
 }
