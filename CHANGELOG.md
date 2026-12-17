@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.16-alpha — dead code cleanup
+
+- Remove the `applyingUntil` timestamp left over from the pre-0.1.14 Overview transfer heuristic. It is assigned but never read since the Overview window-drag lifecycle replaced that heuristic.
+- Remove the matching dead assignment in the transfer tests. No behavior changes.
+
 ## 0.1.15-alpha — client-initiated geometry changes
 
 - Recheck tiled window frame changes after 150 ms; restore the existing tile when an application changes its own size or position (including terminal tab bars).
