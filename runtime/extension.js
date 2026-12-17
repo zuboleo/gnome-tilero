@@ -219,7 +219,6 @@ export default class Tilero {
         if(!r.target||!sameRect(r.target,t,0))r.geometryRepairs=[];
         this._cancel(r.geometryId);r.geometryId=0;r.target=t;
         if(sameRect(old,t)&&w.get_monitor()===r.g.m)return;
-        r.applyingUntil=GLib.get_monotonic_time()+1000000;
         this._trace('apply',r,{target:t,retry});
         // Separate the monitor transition from the resize. Do not queue two
         // conflicting Wayland configure requests in the same call stack.
@@ -381,7 +380,7 @@ export default class Tilero {
             if(this._grab){this._grab.deferred.add(owner);return;}
             if(w.get_monitor()===owner.m)return;
             // Repair the physical position without altering any group membership.
-            if(this._special(w)){r.applyingUntil=GLib.get_monotonic_time()+1000000;w.move_to_monitor(owner.m);}
+            if(this._special(w)){w.move_to_monitor(owner.m);}
             else this._mark(owner);
         });
     }
