@@ -193,7 +193,7 @@ export default class Tilero {
         r.mode='floating';r.saved=null;this._trace('allocate-floating',r,{reason:'no-compatible-tile'});return false;
     }
     _detach(r,mode){this._cancel(r.geometryId);r.geometryId=0;r.geometryRepairs=[];if(mode!=='closed')this._trace('detach',r,{nextMode:mode});const g=r.g;if(g){const i=g.items.indexOf(r);if(i>=0)g.items.splice(i,1);r.g=null;r.target=null;this._mark(g);}this._cancel(r.verifyId);r.verifyId=0;this._cancel(r.monitorId);r.monitorId=0;r.mode=mode;}
-    _forget(r){if(this._overviewDrag?.r===r){const drag=this._overviewDrag;this._overviewDrag=null;this._cancel(drag.id);for(const g of drag.deferred)this._mark(g);}this._detach(r,'closed');this._disconnectRecord(r);this._records.delete(r.w);if(this._grab?.r===r)this._releaseGrab(this._grab);if(this._lastFocus===r.w)this._lastFocus=null;this._updateHint();}
+    _forget(r){if(this._overviewDrag?.r===r){const drag=this._overviewDrag;this._overviewDrag=null;this._cancel(drag.id);for(const g of drag.deferred)this._mark(g);}this._detach(r,'closed');this._disconnectRecord(r);const actor=r.w.get_compositor_private?.();if(actor&&this._animations?.has(actor))this._stopAnimation(actor);this._records.delete(r.w);if(this._grab?.r===r)this._releaseGrab(this._grab);if(this._lastFocus===r.w)this._lastFocus=null;this._updateHint();}
     _mark(g){if(!g)return;this._dirty.add(g);if(!this._flushId)this._flushId=this._later(0,()=>{this._flushId=0;const groups=[...this._dirty];this._dirty.clear();for(const group of groups){try{this._layout(group);}catch(e){console.error('[Tilero] layout',e);}}this._updateHint();});}
     _workareasChanged(){
         // Dynamic workspace creation/removal also emits workareas-changed. Do not
@@ -324,6 +324,10 @@ export default class Tilero {
     // retry only groups with mismatched geometry, not every workspace on a timer.
     _reconcileWorkspace(ws){
         if(!this._active(ws))return;
+        // Windows admitted or excluded while this workspace was in the background
+        // become eligible now; allocate them before repairing existing groups.
+        for(const r of this._records.values())
+            if(r.w.get_workspace()===ws&&(r.mode==='inactive'||r.mode==='excluded'))this._allocate(r);
         for(const g of this._groups.get(ws)?.values()??[]){
             if(g.m<0||g.m>=global.display.get_n_monitors()||!g.items.length)continue;
             const expected=this._tiles(g);
@@ -449,7 +453,7 @@ export default class Tilero {
     _prune(){const live=new Set(Array.from({length:global.workspace_manager.n_workspaces},(_,i)=>global.workspace_manager.get_workspace_by_index(i)));for(const ws of this._groups.keys())if(!live.has(ws)){for(const g of this._groups.get(ws).values())this._dirty.delete(g);this._groups.delete(ws);}for(const ws of this._paused)if(!live.has(ws))this._paused.delete(ws);}
     _resume(ws=null){const all=[...this._records.values()].filter(r=>!ws||r.w.get_workspace()===ws).sort((a,b)=>a.w.get_stable_sequence()-b.w.get_stable_sequence());for(const r of all){if(r.g)this._mark(r.g);else if(r.mode==='inactive'||r.mode==='pending'||r.mode==='special'||r.mode==='excluded'){if(this._eligible(r.w)&&!r.w.minimized&&!this._special(r.w))this._allocate(r);}}}
     _settingChanged(k){if(k==='auto-tiling'){this._syncNativeEdge();if(this._enabled())this._resume();this._updatePanel();}
-        else if(k==='ignored-apps'){for(const r of this._records.values()){if(r.g&&this._ignored(r.w))this._detach(r,'excluded');}}
+        else if(k==='ignored-apps'){for(const r of this._records.values()){if(this._ignored(r.w)){if(r.g)this._detach(r,'excluded');}else if(!r.g&&r.mode==='excluded')this._allocate(r);}}
         else if(['outer-gap','inner-gap','hint-width','active-hint'].includes(k))for(const m of this._groups.values())for(const g of m.values())this._mark(g);
         if(k==='animate'&&!this._motion()){this._cancel(this._pulseId);this._pulseId=0;this._setIcon(0);}
         this._updateHint();}

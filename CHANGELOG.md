@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.17-alpha — workspace activation fix
+
+- Tiles windows admitted while their workspace was in the background: activating that workspace now allocates `inactive` and previously excluded records instead of only repairing existing groups.
+- Removing an application from the ignore list re-tiles its excluded windows; adding still detaches them.
+- Stop a closed window's running compositor animation instead of leaking the actor reference until disable.
+
 ## 0.1.16-alpha — dead code cleanup
 
 - Remove the `applyingUntil` timestamp left over from the pre-0.1.14 Overview transfer heuristic. It is assigned but never read since the Overview window-drag lifecycle replaced that heuristic.
