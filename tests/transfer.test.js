@@ -53,6 +53,31 @@ test('dynamic workspace notification without changed areas does not retile',()=>
 test('genuine changed work area only marks affected group',()=>{const {ext,add,otherWs,dirty}=fixture();const a=add(0),b=add(1,otherWs);otherWs.get_work_area_for_monitor=m=>({...geometry[m],height:1000});ext._workareasChanged();assert.deepEqual([...dirty],[b.g]);assert.equal(dirty.has(a.g),false);});
 test('rapid workspace moves do not duplicate a record or alter unrelated group',()=>{const {ext,add,ws,otherWs,flush}=fixture();const a=add(0),b=add(0),c=add(0,otherWs);moveWorkspace(ext,a,otherWs);moveWorkspace(ext,a,ws);flush();assert.deepEqual(b.g.items,[b,a]);assert.deepEqual(c.g.items,[c]);});
 
+test('window admitted on a background workspace is tiled when that workspace activates',()=>{
+    const f=fixture();f.ext._active=ws=>ws===f.ws;
+    const r=pendingWindow(f);r.w.workspace=f.otherWs;
+    f.ext._admit(r);assert.equal(r.mode,'inactive');
+    f.ext._active=ws=>ws===f.otherWs;
+    f.ext._reconcileWorkspace(f.otherWs);f.flush();
+    assert.equal(r.mode,'tiled');assert.equal(r.g.ws,f.otherWs);assert.equal(r.g.m,0);
+    assert.deepEqual(r.w.frame,layout.tiles(geometry[0],1)[0]);
+});
+test('excluded window on a background workspace is retiled on activation',()=>{
+    const f=fixture();f.ext._active=ws=>ws===f.ws;
+    const r=pendingWindow(f);r.w.workspace=f.otherWs;r.mode='excluded';
+    f.ext._active=ws=>ws===f.otherWs;
+    f.ext._reconcileWorkspace(f.otherWs);f.flush();
+    assert.equal(r.mode,'tiled');assert.equal(r.g.ws,f.otherWs);
+});
+test('removing an app from the ignore list retiles its excluded windows',()=>{
+    const f=fixture();let ignored=new Set(['x']);f.ext._ignored=()=>ignored.has('x');
+    const a=f.add(0);
+    f.ext._settingChanged('ignored-apps');assert.equal(a.mode,'excluded');assert.equal(a.g,null);
+    ignored.clear();
+    f.ext._settingChanged('ignored-apps');f.flush();
+    assert.equal(a.mode,'tiled');assert.ok(a.g);
+});
+
 // Exact report: ChatGPT + Chromium on A, terminal on B; native snap and a late
 // physical movement of the terminal are simulated separately from membership.
 test('reported three-window scenario retains terminal on B and splits both windows',()=>{const {add,drag,ext,flush}=fixture();const chat=add(0),browser=add(0),terminal=add(1);drag(browser,1,{max:true});terminal.w.monitor=0;terminal.w.max=true;ext._monitorChanged(terminal.w);flush();assert.deepEqual(chat.g.items,[chat]);assert.deepEqual(terminal.g.items,[terminal,browser]);assert.equal(browser.w.max,false);assert.equal(terminal.w.monitor,1);assert.deepEqual(chat.w.frame,layout.tiles(geometry[0],1)[0]);});
