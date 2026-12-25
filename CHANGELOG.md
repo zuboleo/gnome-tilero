@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — transfer destination stabilization
+## 0.1.18-alpha — transfer destination stabilization
 
 - Native workspace transfers now observe Mutter's workspace and monitor notifications before committing once. A confirmed destination monitor is used; a workspace-only move keeps the current monitor.
 - Overview drag finalization is event-driven with a bounded fallback. Late workspace/monitor notifications update the destination during a bounded grace period instead of restoring stale ownership.
@@ -108,7 +108,7 @@ with a short opacity sweep replaces the fixed gray SVG and respects animations.
 - Live GNOME testing still required; mocked compositor tests cannot reproduce all native window events.
 
 ## 0.1.4-alpha
-- Native GNOME workspace transfers (keyboard shortcuts and Activities overview) reconcile the moved window with its destination workspace. The source group expands its remaining tiles; the destination group inserts only the moved window. Destination-monitor selection was superseded in Unreleased: use Mutter's confirmed monitor, and preserve the current monitor for workspace-only moves.
+- Native GNOME workspace transfers (keyboard shortcuts and Activities overview) reconcile the moved window with its destination workspace. The source group expands its remaining tiles; the destination group inserts only the moved window. Destination-monitor selection was superseded in 0.1.18-alpha: use Mutter's confirmed monitor, and preserve the current monitor for workspace-only moves.
 - Full or incompatible destination groups leave the moved window floating. Existing floating windows remain floating. Maximized tiled windows keep their native state and reserve a destination tile if available.
 - Unchanged work areas no longer trigger global layout passes when dynamic workspaces are added or removed.
 - Added ten workspace regression tests; 33 Node tests pass and JS syntax checks pass. The unchanged compiled settings schema is reused from 0.1.3 because glib-compile-schemas is unavailable in this build environment. Live GNOME validation remains required.

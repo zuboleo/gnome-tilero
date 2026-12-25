@@ -30,14 +30,14 @@ Not executed in the build environment. Test with all other tilers disabled and W
 - [ ] Repeat using extension directional shortcuts (Super+Alt+arrows). Native GNOME monitor-move shortcuts are not supported for tiled windows in this build.
 - [ ] Repeat with animation disabled and enabled; verify actual monitor placement remains stable after delayed Wayland commits.
 
-## Workspace transfer (behavior updated in Unreleased)
+## Workspace transfer (behavior updated in 0.1.18-alpha)
 - With two monitors and at least three workspaces, move a tiled window with Super+Shift+Page Down and back with Super+Shift+Page Up. If Mutter confirms a different destination monitor, the window and its tile move there; if only the workspace changes, the current monitor is preserved. Source and destination tiles update, other groups remain unchanged.
 - Repeat using Activities overview and drag a window to another workspace and monitor in both directions. Wait for delayed Wayland commits; the final group and physical monitor must not roll back.
 - Move a window into a workspace with four tiles on its monitor. The transferred window stays floating on the confirmed monitor; no existing tile moves to another monitor.
 - Repeat with a floating window and a maximized tiled window; restore the maximized window and verify its destination tile. Fullscreen remains native.
 - Move the last window from a dynamic workspace and ensure no unrelated group is rearranged.
 
-## Unreleased transfer destination regression
+## 0.1.18-alpha transfer destination regression
 - [ ] On monitors A/0 and B/1, natively move a tile from workspace A/monitor 0 to workspace B/monitor 1 and back. Verify `window-entered-monitor` and `workspace-changed` in either order produce the same final group and physical monitor, including a delayed reverse workspace notification.
 - [ ] Repeat a native workspace-only move without a monitor transition. The current monitor stays unchanged; transient monitor notifications do not cause another reassignment.
 - [ ] Exit fullscreen after a native workspace/monitor transfer and verify that the restored tile uses the confirmed destination monitor, not an automatically selected empty monitor.
