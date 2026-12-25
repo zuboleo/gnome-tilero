@@ -30,12 +30,25 @@ Not executed in the build environment. Test with all other tilers disabled and W
 - [ ] Repeat using extension directional shortcuts (Super+Alt+arrows). Native GNOME monitor-move shortcuts are not supported for tiled windows in this build.
 - [ ] Repeat with animation disabled and enabled; verify actual monitor placement remains stable after delayed Wayland commits.
 
-## Workspace transfer (0.1.4)
-- With two monitors and at least three workspaces, move a tiled window with Super+Shift+Page Down and back with Super+Shift+Page Up. Its monitor stays the same; source and destination tiles update, other groups remain unchanged.
-- Repeat using Activities overview and drag a window to another workspace.
-- Move a window into a workspace with four tiles on its monitor. The transferred window stays floating; no existing tile moves to another monitor.
-- Repeat with a floating window and a maximized tiled window; restore the maximized window and verify its destination tile.
+## Workspace transfer (behavior updated in Unreleased)
+- With two monitors and at least three workspaces, move a tiled window with Super+Shift+Page Down and back with Super+Shift+Page Up. If Mutter confirms a different destination monitor, the window and its tile move there; if only the workspace changes, the current monitor is preserved. Source and destination tiles update, other groups remain unchanged.
+- Repeat using Activities overview and drag a window to another workspace and monitor in both directions. Wait for delayed Wayland commits; the final group and physical monitor must not roll back.
+- Move a window into a workspace with four tiles on its monitor. The transferred window stays floating on the confirmed monitor; no existing tile moves to another monitor.
+- Repeat with a floating window and a maximized tiled window; restore the maximized window and verify its destination tile. Fullscreen remains native.
 - Move the last window from a dynamic workspace and ensure no unrelated group is rearranged.
+
+## Unreleased transfer destination regression
+- [ ] On monitors A/0 and B/1, natively move a tile from workspace A/monitor 0 to workspace B/monitor 1 and back. Verify `window-entered-monitor` and `workspace-changed` in either order produce the same final group and physical monitor, including a delayed reverse workspace notification.
+- [ ] Repeat a native workspace-only move without a monitor transition. The current monitor stays unchanged; transient monitor notifications do not cause another reassignment.
+- [ ] Exit fullscreen after a native workspace/monitor transfer and verify that the restored tile uses the confirmed destination monitor, not an automatically selected empty monitor.
+- [ ] In Overview, drag A/0 to B/1, including a workspace change during the drag and a monitor notification after `window-drag-end`. Verify the final destination after at least two seconds.
+- [ ] Repeat Overview with late workspace and monitor changes after the drop, and with a full destination. The window must remain floating on the confirmed monitor if capacity is exhausted.
+- [ ] Start a native grab, change workspace before and just after `grab-op-end`, then confirm the monitor. Finalization must wait for the quiet period and the selected destination must not be lost.
+- [ ] Repeat a workspace-only native grab with the pointer over the other monitor. Mutter's confirmed monitor must win; the window must not be pulled to the pointer monitor.
+- [ ] Cancel an Overview drag and send late monitor/workspace notifications for its cancelled destination. Ownership and physical placement must return to the origin without a later rollback.
+- [ ] Start a genuine new workspace/monitor transfer while the cancellation tombstone is still active. It must be handled as a new operation, not restored to the cancelled origin.
+- [ ] Repeat with maximized and fullscreen windows, then restore maximized windows and verify their destination tiles.
+- [ ] If a scenario fails, enable About → Debug monitor transfers and capture `workspace-change`, `monitor-event`, `overview-drop`, `grab-end`, `transfer-after` and verification events.
 
 ## 0.1.5 transfer / version regression
 - Confirm About and the top-panel menu report 0.1.5-alpha (build 6).

@@ -21,6 +21,14 @@ gnome-extensions info tilero@zuboleo.github.io
 gnome-extensions prefs tilero@zuboleo.github.io
 ```
 
+## Update
+
+```sh
+gnome-extensions install --force ~/Downloads/tilero-0.1.17-alpha.shell-extension.zip
+```
+
+Log out of GNOME and log back in. Toggling the extension alone may not reload changed JavaScript modules on Wayland.
+
 In Settings → Multitasking → Multi-Monitor, select **Workspaces on all displays**. If GNOME is configured to use workspaces on the primary monitor only, this prototype intentionally tiles only the primary monitor so it does not mix workspaces with sticky secondary windows. Do not run other automatic tiling extensions concurrently.
 
 ## Turn off / remove
@@ -64,7 +72,7 @@ If logs are absent, use `journalctl -b /usr/bin/gnome-shell -f -o cat`. GNOME Lo
 - Existing eligible windows are distributed at enable, separately by workspace, in stable sequence order. Initially maximized normal windows may be unmaximized; fullscreen is left alone.
 - Layout: 1 full work area, 2 halves, 3 one half plus two quarter-sized tiles, 4 quarters. Portrait first splits top/bottom. Ratios can be adjusted by dragging shared edges.
 - Window dialogs, transients, non-resizable and sticky windows are excluded. Ignore applications by desktop ID or WM_CLASS. Overflow remains floating; it is not automatically promoted when a tile is freed. A client refusing the requested geometry is released after a one-shot check, not resized in a loop.
-- Drag tiled windows onto other tiles to swap; between monitors to insert (floating if full or incompatible). Native workspace transfers are respected. Maximize/fullscreen reserve tile, minimize frees it; restored window tries saved slot, then another available slot in same workspace, otherwise floating.
+- Drag tiled windows onto other tiles to swap; between monitors to insert (floating if full or incompatible). Native workspace transfers are respected: Mutter's confirmed destination monitor is used, while a workspace-only move preserves the current monitor. Overview and native grab transfers wait for late destination notifications without rolling back stale ownership. Maximize/fullscreen reserve tile, minimize frees it; restored window tries its saved slot or last confirmed monitor, then another available slot in the same workspace, otherwise floating.
 - Focus only changes Active Hint; transient focus follows its parent. Hint is hidden in fullscreen, overview and locked session. Border extends outside the frame with an automatic width-dependent offset, rounded independently from app corners. No clipping or modifications to client corners.
 - Default outer/inner gaps 8 logical px; border 3 px, radius 8 px, system accent color. Floating hints optional. Animation is conservative: compositor translation for synchronous same-size moves; resizing is immediate; panel icon animates when layouts apply. Honors reduced motion.
 - Top panel: global and per-workspace toggles, floating toggle, ignore active app, settings. Workspace toggles are session-only.

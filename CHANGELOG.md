@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — transfer destination stabilization
+
+- Native workspace transfers now observe Mutter's workspace and monitor notifications before committing once. A confirmed destination monitor is used; a workspace-only move keeps the current monitor.
+- Overview drag finalization is event-driven with a bounded fallback. Late workspace/monitor notifications update the destination during a bounded grace period instead of restoring stale ownership.
+- Native grab workspace changes remain guarded through `grab-op-end` and the following quiet period, then are finalized together with the selected monitor. Late placement notifications cannot move unrelated destination tiles.
+- Added bounded cancellation cleanup with destination-scoped Overview tombstones, safe grab-rollback invalidation, deferred fullscreen state handling and tracked transfer timers. Regression coverage includes event ordering, rapid transfers, full destinations, maximized/fullscreen windows, cancellation and stale callbacks. Live GNOME Shell 50/51 validation is still required.
+
 ## 0.1.17-alpha — workspace activation fix
 
 - Tiles windows admitted while their workspace was in the background: activating that workspace now allocates `inactive` and previously excluded records instead of only repairing existing groups.
@@ -101,7 +108,7 @@ with a short opacity sweep replaces the fixed gray SVG and respects animations.
 - Live GNOME testing still required; mocked compositor tests cannot reproduce all native window events.
 
 ## 0.1.4-alpha
-- Native GNOME workspace transfers (keyboard shortcuts and Activities overview) reconcile the moved window with its destination workspace while preserving the assigned monitor for tiled windows. The source group expands its remaining tiles; the destination group inserts only the moved window.
+- Native GNOME workspace transfers (keyboard shortcuts and Activities overview) reconcile the moved window with its destination workspace. The source group expands its remaining tiles; the destination group inserts only the moved window. Destination-monitor selection was superseded in Unreleased: use Mutter's confirmed monitor, and preserve the current monitor for workspace-only moves.
 - Full or incompatible destination groups leave the moved window floating. Existing floating windows remain floating. Maximized tiled windows keep their native state and reserve a destination tile if available.
 - Unchanged work areas no longer trigger global layout passes when dynamic workspaces are added or removed.
 - Added ten workspace regression tests; 33 Node tests pass and JS syntax checks pass. The unchanged compiled settings schema is reused from 0.1.3 because glib-compile-schemas is unavailable in this build environment. Live GNOME validation remains required.
